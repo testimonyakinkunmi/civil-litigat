@@ -1,6 +1,6 @@
 {
-  "name": "Legal Recall",
-  "description": "Offline active recall and performance analytics application for law students studying Civil Litigation, Corporate Practice, Property Law, and Professional Ethics.",
+  "name": "Law School Prius",
+  "description": "Offline Nigerian Bar Exam preparation, essential statutes directory, performance analytics, and zero-cost multiplayer arena for law students.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

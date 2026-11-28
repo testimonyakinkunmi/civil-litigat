@@ -6,8 +6,16 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [QuizAttempt::class, UserStreak::class, BookmarkedQuestion::class, PassiveNotification::class],
-    version = 2,
+    entities = [
+        UserAccount::class,
+        QuizAttempt::class,
+        UserStreak::class,
+        BookmarkedQuestion::class,
+        PassiveNotification::class,
+        MistakeRecord::class,
+        MultiplayerMatchRecord::class
+    ],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -24,8 +32,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "legal_recall_database"
                 )
-                .fallbackToDestructiveMigration()
-                .build()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
                 INSTANCE = instance
                 instance
             }

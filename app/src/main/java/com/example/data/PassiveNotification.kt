@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "passive_notifications")
 data class PassiveNotification(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long = 1L,
     val scenario: String,
     val topicName: String,
     val ruleFact: String,

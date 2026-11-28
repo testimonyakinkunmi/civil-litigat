@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Legal Recall"
+rootProject.name = "Law School Prius"
 
 include(":app")

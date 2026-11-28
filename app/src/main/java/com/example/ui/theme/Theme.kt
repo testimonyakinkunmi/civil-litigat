@@ -1,50 +1,60 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-
-private val StaticBentoHighlight = androidx.compose.ui.graphics.Color(0xFF381E72)
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color as ComposeColor
 
 private val DarkColorScheme = darkColorScheme(
-    primary = BrassGold,           // D0BCFF (Lavender)
-    secondary = WarmAmber,         // FF9F43 (Streak orange)
-    tertiary = StaticBentoHighlight,     // 381E72 (Deep Purple)
-    background = SlateDark,        // 111318 (Deep Charcoal)
-    surface = SlateMedium,         // 1C1B1F (Dark Surface)
-    onPrimary = StaticBentoHighlight,    // Contrast text on lavender
-    onSecondary = SlateDark,
-    onTertiary = BrassGold,
-    onBackground = SlateTextLight, // E2E2E6
-    onSurface = SlateTextLight,    // E2E2E6
-    error = IncorrectRed
+    primary = DarkAccent,
+    onPrimary = DarkOnPrimary,
+    primaryContainer = DarkHighlight,
+    onPrimaryContainer = DarkTextPrimary,
+    secondary = ComposeColor(0xFFF59E0B),
+    onSecondary = DarkBg,
+    tertiary = ComposeColor(0xFF38BDF8),
+    onTertiary = DarkBg,
+    background = DarkBg,
+    onBackground = DarkTextPrimary,
+    surface = DarkSurface,
+    onSurface = DarkTextPrimary,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkTextSecondary,
+    outline = DarkBorder,
+    error = ComposeColor(0xFFF87171),
+    onError = DarkBg
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = StaticBentoHighlight,      // 381E72 (Deep Purple)
-    secondary = BrassGold,         // D0BCFF (Lavender)
-    tertiary = SlateLight,         // 44474E (Bento Border)
-    background = WarmIvory,        // F5F6F9 (Bento Light Bg)
-    surface = androidx.compose.ui.graphics.Color.White,
-    onPrimary = androidx.compose.ui.graphics.Color.White,
-    onSecondary = StaticBentoHighlight,
-    onTertiary = SlateTextLight,
-    onBackground = SlateTextDark,  // 111318
-    onSurface = SlateTextDark,     // 111318
-    error = IncorrectRed
+    primary = LightAccent,
+    onPrimary = LightOnPrimary,
+    primaryContainer = ComposeColor(0xFFE0E7FF),
+    onPrimaryContainer = ComposeColor(0xFF1E1B4B),
+    secondary = ComposeColor(0xFFB45309),
+    onSecondary = ComposeColor.White,
+    tertiary = ComposeColor(0xFF0369A1),
+    onTertiary = ComposeColor.White,
+    background = LightBg,
+    onBackground = LightTextPrimary,
+    surface = LightSurface,
+    onSurface = LightTextPrimary,
+    surfaceVariant = LightSurfaceVariant,
+    onSurfaceVariant = LightTextSecondary,
+    outline = LightBorder,
+    error = ComposeColor(0xFFDC2626),
+    onError = ComposeColor.White
 )
 
 @Composable
 fun MyApplicationTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalThemeIsDark provides darkTheme) {
+    CompositionLocalProvider(LocalThemeIsDark provides darkTheme) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

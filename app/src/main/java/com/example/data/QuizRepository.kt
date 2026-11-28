@@ -16,7 +16,8 @@ data class VerbatimQuiz(
     val correctIndex: Int,
     val verbatimCorrection: String,
     val weekName: String = "",
-    val subtopicName: String = ""
+    val subtopicName: String = "",
+    val courseCategory: String = ""
 )
 
 data class TopicBundle(
@@ -29,23 +30,34 @@ class QuizRepository(
     private val context: Context,
     private val quizDao: QuizDao
 ) {
-    val allAttempts: Flow<List<QuizAttempt>> = quizDao.getAllAttempts()
-    val allBookmarks: Flow<List<BookmarkedQuestion>> = quizDao.getAllBookmarks()
-    val allNotifications: Flow<List<PassiveNotification>> = quizDao.getAllNotifications()
+    val allMultiplayerMatches: Flow<List<MultiplayerMatchRecord>> = quizDao.getAllMultiplayerMatches()
+
+    fun attemptsFlow(accountId: Long): Flow<List<QuizAttempt>> = quizDao.getAttemptsForAccount(accountId)
+    fun bookmarksFlow(accountId: Long): Flow<List<BookmarkedQuestion>> = quizDao.getBookmarksForAccount(accountId)
+    fun notificationsFlow(accountId: Long): Flow<List<PassiveNotification>> = quizDao.getNotificationsForAccount(accountId)
+    fun mistakesFlow(accountId: Long): Flow<List<MistakeRecord>> = quizDao.getMistakesForAccount(accountId)
 
     suspend fun saveNotification(notification: PassiveNotification) {
         quizDao.insertNotification(notification)
     }
 
+    suspend fun getLatestNotification(accountId: Long): PassiveNotification? = quizDao.getLatestNotification(accountId)
+
     suspend fun markNotificationAsRead(id: Long) {
         quizDao.markNotificationAsRead(id)
     }
 
-    suspend fun clearNotifications() {
-        quizDao.clearAllNotifications()
+    suspend fun markAllNotificationsAsRead(accountId: Long) {
+        quizDao.markAllNotificationsAsRead(accountId)
     }
 
-    // Load static quiz questions from local assets
+    suspend fun clearNotifications(accountId: Long) {
+        quizDao.clearNotificationsForAccount(accountId)
+    }
+
+    suspend fun getActiveMistakesSnapshot(accountId: Long): List<MistakeRecord> =
+        quizDao.getActiveMistakesSnapshot(accountId)
+
     fun loadVerbatimTopics(): List<TopicBundle> {
         val topics = mutableListOf<TopicBundle>()
         try {
@@ -58,6 +70,10 @@ class QuizRepository(
             for (i in 0 until topicsArr.length()) {
                 val topicObj = topicsArr.getJSONObject(i)
                 val topicName = topicObj.getString("topicName")
+                val topicCategory = topicObj.optString(
+                    "category",
+                    if (topicName.contains("WEEK", ignoreCase = true)) "civil" else "corporate"
+                ).lowercase(Locale.ROOT)
                 val subtopicsArr = topicObj.getJSONArray("subtopics")
                 val quizList = mutableListOf<VerbatimQuiz>()
 
@@ -84,12 +100,12 @@ class QuizRepository(
                                 correctIndex = correctIndex,
                                 verbatimCorrection = verbatimCorrection,
                                 weekName = topicName,
-                                subtopicName = subtopicName
+                                subtopicName = subtopicName,
+                                courseCategory = topicCategory
                             )
                         )
                     }
                 }
-                val topicCategory = topicObj.optString("category", if (topicName.contains("WEEK", ignoreCase = true)) "civil" else "corporate")
                 topics.add(TopicBundle(topicName, quizList, topicCategory))
             }
         } catch (e: Exception) {
@@ -98,32 +114,124 @@ class QuizRepository(
         return topics
     }
 
-    suspend fun saveAttempt(weekName: String, scenario: String, selectedIndex: Int, correctIndex: Int, responseTimeMs: Long = 0L) {
+    suspend fun saveAttempt(
+        accountId: Long,
+        question: VerbatimQuiz,
+        selectedIndex: Int,
+        responseTimeMs: Long = 0L
+    ) {
+        val isCorrect = (selectedIndex == question.correctIndex)
         val attempt = QuizAttempt(
-            weekName = weekName,
-            scenario = scenario,
+            accountId = accountId,
+            weekName = question.weekName,
+            courseCategory = question.courseCategory,
+            scenario = question.scenario,
             selectedIndex = selectedIndex,
-            correctIndex = correctIndex,
-            responseTimeMs = responseTimeMs
+            correctIndex = question.correctIndex,
+            isCorrect = isCorrect,
+            responseTimeMs = responseTimeMs.coerceIn(500L, 180_000L)
         )
         quizDao.insertAttempt(attempt)
-        updateStreakOnQuizCompletion()
+
+        val correctText = question.options.getOrElse(question.correctIndex) { "" }
+        if (!isCorrect) {
+            val wrongText = question.options.getOrElse(selectedIndex) { "Unanswered" }
+            val existing = quizDao.getMistakeByScenario(accountId, question.scenario)
+            val updated = MistakeRecord(
+                accountId = accountId,
+                scenario = question.scenario,
+                weekName = question.weekName,
+                courseCategory = question.courseCategory,
+                lastWrongOptionText = wrongText,
+                correctOptionText = correctText,
+                verbatimCorrection = question.verbatimCorrection.ifBlank {
+                    "Binding rule: $correctText"
+                },
+                missCount = (existing?.missCount ?: 0) + 1,
+                isMastered = false,
+                lastMissedAt = System.currentTimeMillis()
+            )
+            quizDao.upsertMistake(updated)
+        } else {
+            val existing = quizDao.getMistakeByScenario(accountId, question.scenario)
+            if (existing != null && !existing.isMastered) {
+                quizDao.setMistakeMastered(accountId, question.scenario, true)
+            }
+        }
+
+        updateStreakOnQuizCompletion(accountId)
     }
 
-    suspend fun clearAttempts() {
-        quizDao.clearAllAttempts()
+    suspend fun setMistakeMastered(accountId: Long, scenario: String, mastered: Boolean) {
+        quizDao.setMistakeMastered(accountId, scenario, mastered)
     }
 
-    // Toggle bookmark of scenario
-    suspend fun toggleBookmark(quiz: VerbatimQuiz): Boolean {
-        val already = quizDao.isBookmarked(quiz.scenario)
+    suspend fun recordFlashcardOutcome(accountId: Long, question: VerbatimQuiz, mastered: Boolean) {
+        val correctText = question.options.getOrElse(question.correctIndex) { "" }
+        if (mastered) {
+            val existing = quizDao.getMistakeByScenario(accountId, question.scenario)
+            if (existing != null && !existing.isMastered) {
+                quizDao.setMistakeMastered(accountId, question.scenario, true)
+            }
+            quizDao.insertAttempt(
+                QuizAttempt(
+                    accountId = accountId,
+                    weekName = question.weekName,
+                    courseCategory = question.courseCategory,
+                    scenario = question.scenario,
+                    selectedIndex = question.correctIndex,
+                    correctIndex = question.correctIndex,
+                    isCorrect = true,
+                    responseTimeMs = 6000L
+                )
+            )
+        } else {
+            val existing = quizDao.getMistakeByScenario(accountId, question.scenario)
+            quizDao.upsertMistake(
+                MistakeRecord(
+                    accountId = accountId,
+                    scenario = question.scenario,
+                    weekName = question.weekName,
+                    courseCategory = question.courseCategory,
+                    lastWrongOptionText = "Flagged for Flashcard Review",
+                    correctOptionText = correctText,
+                    verbatimCorrection = question.verbatimCorrection.ifBlank {
+                        "Binding rule: $correctText"
+                    },
+                    missCount = (existing?.missCount ?: 0) + 1,
+                    isMastered = false,
+                    lastMissedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        updateStreakOnQuizCompletion(accountId)
+    }
+
+    suspend fun deleteMistake(accountId: Long, scenario: String) {
+        quizDao.deleteMistake(accountId, scenario)
+    }
+
+    suspend fun saveMultiplayerMatch(accountId: Long, record: MultiplayerMatchRecord) {
+        quizDao.insertMultiplayerMatch(record)
+        updateStreakOnQuizCompletion(accountId)
+    }
+
+    suspend fun clearAllStudyData(accountId: Long) {
+        quizDao.clearAttemptsForAccount(accountId)
+        quizDao.clearMistakesForAccount(accountId)
+        quizDao.insertOrUpdateStreak(UserStreak(accountId = accountId, currentStreak = 0, longestStreak = 0, lastActiveDate = ""))
+    }
+
+    suspend fun toggleBookmark(accountId: Long, quiz: VerbatimQuiz): Boolean {
+        val already = quizDao.isBookmarked(accountId, quiz.scenario)
         if (already) {
-            quizDao.removeBookmarkByScenario(quiz.scenario)
+            quizDao.removeBookmarkByScenario(accountId, quiz.scenario)
             return false
         } else {
             val optionsStr = quiz.options.joinToString("|||")
             quizDao.insertBookmark(
                 BookmarkedQuestion(
+                    accountId = accountId,
                     scenario = quiz.scenario,
                     weekName = quiz.weekName,
                     optionsJson = optionsStr,
@@ -135,23 +243,19 @@ class QuizRepository(
         }
     }
 
-    suspend fun isBookmarked(scenario: String): Boolean {
-        return quizDao.isBookmarked(scenario)
+    suspend fun isBookmarked(accountId: Long, scenario: String): Boolean {
+        return quizDao.isBookmarked(accountId, scenario)
     }
 
-    // Active Study Streak Maintenance
-    suspend fun getStreak(): UserStreak {
-        return quizDao.getUserStreak() ?: UserStreak()
+    suspend fun getStreak(accountId: Long): UserStreak {
+        return quizDao.getUserStreak(accountId) ?: UserStreak(accountId = accountId)
     }
 
-    private suspend fun updateStreakOnQuizCompletion() {
+    private suspend fun updateStreakOnQuizCompletion(accountId: Long) {
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val streakRecord = quizDao.getUserStreak() ?: UserStreak()
+        val streakRecord = quizDao.getUserStreak(accountId) ?: UserStreak(accountId = accountId)
 
-        if (streakRecord.lastActiveDate == todayStr) {
-            // Already studied today, keep current streak
-            return
-        }
+        if (streakRecord.lastActiveDate == todayStr) return
 
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         var newCurrent = 1
@@ -162,15 +266,10 @@ class QuizRepository(
                 if (lastDate != null && todayDate != null) {
                     val diff = todayDate.time - lastDate.time
                     val diffDays = diff / (24 * 60 * 60 * 1000)
-                    if (diffDays == 1L) {
-                        // Consecutive day!
-                        newCurrent = streakRecord.currentStreak + 1
-                    } else if (diffDays > 1L) {
-                        // Broke streak, reset to 1
-                        newCurrent = 1
-                    } else {
-                        // Somehow past date, keep same
-                        newCurrent = streakRecord.currentStreak
+                    newCurrent = when {
+                        diffDays == 1L -> streakRecord.currentStreak + 1
+                        diffDays > 1L -> 1
+                        else -> streakRecord.currentStreak
                     }
                 }
             }
@@ -181,7 +280,7 @@ class QuizRepository(
         val newLongest = maxOf(newCurrent, streakRecord.longestStreak)
         quizDao.insertOrUpdateStreak(
             UserStreak(
-                id = 1,
+                accountId = accountId,
                 currentStreak = newCurrent,
                 longestStreak = newLongest,
                 lastActiveDate = todayStr
@@ -189,11 +288,9 @@ class QuizRepository(
         )
     }
 
-    // Process background state verification to reset active streak if the user missed a day
-    suspend fun checkAndRefreshStreak() {
+    suspend fun checkAndRefreshStreak(accountId: Long) {
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val streakRecord = quizDao.getUserStreak() ?: return
-
+        val streakRecord = quizDao.getUserStreak(accountId) ?: return
         if (streakRecord.lastActiveDate.isEmpty()) return
 
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -204,10 +301,7 @@ class QuizRepository(
                 val diff = todayDate.time - lastDate.time
                 val diffDays = diff / (24 * 60 * 60 * 1000)
                 if (diffDays > 1L) {
-                    // Missed at least one day! Reset current streak to 0, longest is kept.
-                    quizDao.insertOrUpdateStreak(
-                        streakRecord.copy(currentStreak = 0)
-                    )
+                    quizDao.insertOrUpdateStreak(streakRecord.copy(currentStreak = 0))
                 }
             }
         } catch (e: Exception) {

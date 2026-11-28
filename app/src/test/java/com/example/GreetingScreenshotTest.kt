@@ -24,7 +24,7 @@ class GreetingScreenshotTest {
   fun greeting_screenshot() {
     composeTestRule.setContent { 
       MyApplicationTheme { 
-        Text("Legal Recall Active Theme") 
+        Text("Law School Prius Active Theme") 
       } 
     }
 

@@ -83,7 +83,7 @@ jobs:
               -storepass android -keypass android \
               -alias upload \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=CI Dummy, OU=Build, O=LegalRecall, L=London, ST=London, C=UK"
+              -dname "CN=CI Dummy, OU=Build, O=LawSchoolPrius, L=London, ST=London, C=UK"
             echo "Created dummy release keystore (alias=upload, password=android)"
           fi
 
@@ -172,7 +172,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: legal-recall-debug-apk
+          name: law-school-prius-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
           if-no-files-found: warn

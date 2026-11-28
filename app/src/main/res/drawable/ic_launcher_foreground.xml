@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_legal_recall_icon_1783602051406"
+        android:drawable="@drawable/ic_prius_emblem_1795901377653"
         android:gravity="center" />
 </layer-list>
