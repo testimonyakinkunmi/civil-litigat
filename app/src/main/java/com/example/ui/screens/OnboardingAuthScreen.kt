@@ -37,6 +37,7 @@ import com.example.R
 import com.example.data.QuizViewModel
 import com.example.data.UserAccount
 import com.example.ui.theme.*
+import com.microsoft.clarity.modifiers.clarityMask
 
 private val NlsCampuses = listOf(
     "Abuja Campus",
@@ -66,6 +67,7 @@ fun OnboardingAuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var selectedCampus by remember { mutableStateOf("Abuja Campus") }
     var acceptedTerms by remember { mutableStateOf(false) }
+    var skipEmailSync by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -94,7 +96,7 @@ fun OnboardingAuthScreen(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_prius_emblem_1795901377653),
-                        contentDescription = "Law School Prius Primus Inter Pares Emblem",
+                        contentDescription = "Law School Primus Emblem",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(80.dp)
@@ -103,7 +105,7 @@ fun OnboardingAuthScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Law School Prius",
+                        text = "Law School Primus",
                         style = MaterialTheme.typography.displayMedium,
                         color = BentoText
                     )
@@ -256,6 +258,39 @@ fun OnboardingAuthScreen(
                                 .testTag("auth_identifier_input")
                         )
 
+                        if (isCreateMode) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (skipEmailSync) {
+                                        "Sync skipped — your profile stays 100% local on this device."
+                                    } else {
+                                        "Stored locally for your profile. When online, valid emails sync once for Bar study updates."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = BentoSubtext,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                TextButton(
+                                    onClick = { skipEmailSync = !skipEmailSync },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.testTag("auth_skip_email_sync_btn")
+                                ) {
+                                    Text(
+                                        text = if (skipEmailSync) "Enable" else "Skip",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = BentoAccent
+                                    )
+                                }
+                            }
+                        }
+
                         OutlinedTextField(
                             value = password,
                             onValueChange = {
@@ -282,6 +317,7 @@ fun OnboardingAuthScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clarityMask()
                                 .testTag("auth_password_input")
                         )
 
@@ -367,7 +403,8 @@ fun OnboardingAuthScreen(
                                         identifier = identifier,
                                         password = password,
                                         campus = selectedCampus,
-                                        acceptedTerms = acceptedTerms
+                                        acceptedTerms = acceptedTerms,
+                                        skipEmailSync = skipEmailSync
                                     )
                                 } else {
                                     model.signInOffline(

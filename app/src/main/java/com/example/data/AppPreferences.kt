@@ -13,7 +13,8 @@ data class StudyPreferences(
     val quietStartHour: Int = 22,     // 10 PM
     val quietEndHour: Int = 7,        // 7 AM
     val notificationCourseFilter: String = "all",
-    val weakSpotsOnly: Boolean = true
+    val weakSpotsOnly: Boolean = true,
+    val hintTokens: Int = 1
 ) {
     companion object {
         fun defaultExamTargetDateMs(): Long {
@@ -52,7 +53,8 @@ class AppPreferences(context: Context) {
             quietStartHour = prefs.getInt("${prefix}$KEY_QUIET_START", 22).coerceIn(0, 23),
             quietEndHour = prefs.getInt("${prefix}$KEY_QUIET_END", 7).coerceIn(0, 23),
             notificationCourseFilter = prefs.getString("${prefix}$KEY_NOTIF_COURSE", "all") ?: "all",
-            weakSpotsOnly = prefs.getBoolean("${prefix}$KEY_WEAK_SPOTS_ONLY", true)
+            weakSpotsOnly = prefs.getBoolean("${prefix}$KEY_WEAK_SPOTS_ONLY", true),
+            hintTokens = prefs.getInt("${prefix}$KEY_HINT_TOKENS", 1).coerceIn(0, 99)
         )
     }
 
@@ -69,6 +71,7 @@ class AppPreferences(context: Context) {
             .putInt("${prefix}$KEY_QUIET_END", updated.quietEndHour.coerceIn(0, 23))
             .putString("${prefix}$KEY_NOTIF_COURSE", updated.notificationCourseFilter)
             .putBoolean("${prefix}$KEY_WEAK_SPOTS_ONLY", updated.weakSpotsOnly)
+            .putInt("${prefix}$KEY_HINT_TOKENS", updated.hintTokens.coerceIn(0, 99))
             .apply()
     }
 
@@ -84,5 +87,6 @@ class AppPreferences(context: Context) {
         private const val KEY_QUIET_END = "quiet_end_hour"
         private const val KEY_NOTIF_COURSE = "notif_course_filter"
         private const val KEY_WEAK_SPOTS_ONLY = "notif_weak_spots_only"
+        private const val KEY_HINT_TOKENS = "hint_tokens"
     }
 }

@@ -22,11 +22,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.EssentialLawItem
 import com.example.data.LawsCatalog
 import com.example.data.QuizViewModel
+import com.example.ui.components.OfflineSafeBannerAd
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 
 @Composable
-fun LawsScreen() {
+fun LawsScreen(isOnline: Boolean = false) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -47,15 +48,16 @@ fun LawsScreen() {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .testTag("laws_screen"),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .testTag("laws_screen"),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             // Directory Info Banner
             item {
                 Card(
@@ -190,6 +192,8 @@ fun LawsScreen() {
                 .align(Alignment.BottomCenter)
                 .padding(16.dp)
         )
+        }
+        OfflineSafeBannerAd(isOnline = isOnline)
     }
 }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.QuizViewModel
 import com.example.multiplayer.*
+import com.example.ui.components.RewardedHintTokenCard
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
@@ -43,10 +44,14 @@ fun MultiplayerArenaScreen(
     val arenaMode by mpModel.arenaMode.collectAsStateWithLifecycle()
     val activeRound by mpModel.activeRound.collectAsStateWithLifecycle()
     val studyPrefs by quizModel.studyPrefs.collectAsStateWithLifecycle()
+    val isOnline by quizModel.isOnline.collectAsStateWithLifecycle()
 
     when (arenaMode) {
         ArenaMode.IDLE -> ArenaHubView(
             advocateName = studyPrefs.advocateName,
+            isOnline = isOnline,
+            hintTokens = studyPrefs.hintTokens,
+            onRewardEarned = { earned -> quizModel.grantHintTokens(earned) },
             mpModel = mpModel
         )
         ArenaMode.LAN_HOST_LOBBY -> LanHostLobbyView(mpModel = mpModel)
@@ -80,6 +85,9 @@ fun MultiplayerArenaScreen(
 @Composable
 private fun ArenaHubView(
     advocateName: String,
+    isOnline: Boolean,
+    hintTokens: Int,
+    onRewardEarned: (Int) -> Unit,
     mpModel: MultiplayerViewModel
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Wi-Fi LAN, 1 = Async Code, 2 = Leaderboard
@@ -148,6 +156,16 @@ private fun ArenaHubView(
                     )
                 }
             }
+        }
+
+        // Optional Online-Only Rewarded Ad Card (+2 Offline Hint Tokens)
+        item {
+            RewardedHintTokenCard(
+                isOnline = isOnline,
+                currentTokens = hintTokens,
+                contextTag = "arena",
+                onRewardEarned = onRewardEarned
+            )
         }
 
         // 3 Mode Tabs
@@ -630,7 +648,7 @@ private fun LanHostLobbyView(mpModel: MultiplayerViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            copyToClipboard(context, "Law School Prius Room Code", joinCode)
+                            copyToClipboard(context, "Law School Primus Room Code", joinCode)
                             copied = true
                         },
                         enabled = joinCode.isNotBlank(),
@@ -639,7 +657,7 @@ private fun LanHostLobbyView(mpModel: MultiplayerViewModel) {
                         Text(if (copied) "Copied!" else "Copy Code", color = BentoText)
                     }
                     OutlinedButton(
-                        onClick = { sharePlainText(context, "Join my Law School Prius Wi-Fi room! Code: $joinCode") },
+                        onClick = { sharePlainText(context, "Join my Law School Primus Wi-Fi room! Code: $joinCode") },
                         enabled = joinCode.isNotBlank(),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -1086,7 +1104,7 @@ private fun AsyncVerdictView(round: ActiveMultiplayerRound, mpModel: Multiplayer
                 ) {
                     OutlinedButton(
                         onClick = {
-                            copyToClipboard(context, "Law School Prius Challenge", round.generatedChallengeCode)
+                            copyToClipboard(context, "Law School Primus Challenge", round.generatedChallengeCode)
                             copied = true
                         },
                         modifier = Modifier.weight(1f).heightIn(min = 46.dp),
@@ -1219,5 +1237,5 @@ private fun sharePlainText(context: Context, body: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, body)
     }
-    context.startActivity(Intent.createChooser(intent, "Share Law School Prius Challenge"))
+    context.startActivity(Intent.createChooser(intent, "Share Law School Primus Challenge"))
 }

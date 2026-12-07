@@ -25,12 +25,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.QuizViewModel
 import com.example.data.ScreenState
 import com.example.multiplayer.MultiplayerViewModel
 import com.example.notifications.PassiveRecallScheduler
+import com.example.services.ReviewAndTelemetryManager
 import com.example.ui.screens.*
 import com.example.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +47,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         checkNotificationIntent(intent)
 
+        if (savedInstanceState == null) {
+            ReviewAndTelemetryManager(applicationContext).incrementLaunchCount()
+        }
+
         setContent {
             val quizModel: QuizViewModel = viewModel()
             val mpModel: MultiplayerViewModel = viewModel()
@@ -50,6 +58,33 @@ class MainActivity : ComponentActivity() {
             val openNotifs by openNotificationsSignal.collectAsStateWithLifecycle()
             val isAuthInitialized by quizModel.isAuthInitialized.collectAsStateWithLifecycle()
             val currentAccount by quizModel.currentAccount.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        quizModel.onAppForegrounded()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(mpModel, quizModel) {
+                mpModel.matchCompletedEvents.collect { isPositive ->
+                    quizModel.recordCompletedStudyAction(isPositiveMilestone = isPositive)
+                }
+            }
+
+            LaunchedEffect(quizModel) {
+                quizModel.reviewPromptEvents.collect { isPositive ->
+                    quizModel.reviewManager.maybeRequestInAppReview(
+                        activity = this@MainActivity,
+                        isOnline = quizModel.isOnline.value,
+                        isPositiveMilestone = isPositive
+                    )
+                }
+            }
 
             LaunchedEffect(openNotifs, currentAccount) {
                 if (openNotifs && currentAccount != null) {
@@ -111,6 +146,7 @@ fun MainAppShell(
     val unreadNotifs by quizModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val showNotifCenter by quizModel.showNotificationCenter.collectAsStateWithLifecycle()
     val showSettings by quizModel.showSettingsSheet.collectAsStateWithLifecycle()
+    val isOnline by quizModel.isOnline.collectAsStateWithLifecycle()
 
     // Full-bleed standalone legal screens
     if (screenState == ScreenState.TERMS) {
@@ -247,7 +283,7 @@ fun MainAppShell(
                 when (screenState) {
                     ScreenState.HOME -> HomeScreen(model = quizModel)
                     ScreenState.STUDY -> StudyHubScreen(model = quizModel)
-                    ScreenState.LAWS -> LawsScreen()
+                    ScreenState.LAWS -> LawsScreen(isOnline = isOnline)
                     ScreenState.ARENA -> MultiplayerArenaScreen(quizModel = quizModel, mpModel = mpModel)
                     ScreenState.EXAM -> ExamScreen(model = quizModel)
                     ScreenState.PROFILE -> ProfileHubScreen(model = quizModel)

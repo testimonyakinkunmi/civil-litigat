@@ -4,6 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.notifications.PassiveRecallScheduler
+import com.example.services.CachedStudyTip
+import com.example.services.NetworkMonitor
+import com.example.services.OfflineEmailQueue
+import com.example.services.ReviewAndTelemetryManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -80,7 +84,8 @@ data class ActiveQuizState(
     val timeLeftSeconds: Int = 0,
     val totalTimeSeconds: Int = 0,
     val elapsedAtClick: List<Int> = List(questions.size) { 0 },
-    val questionStartedAtMs: Long = System.currentTimeMillis()
+    val questionStartedAtMs: Long = System.currentTimeMillis(),
+    val eliminatedOptionsByQuestion: Map<Int, Set<Int>> = emptyMap()
 )
 
 data class ActiveExamState(
@@ -108,8 +113,16 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     private val repository: QuizRepository
     private val accountRepository: AccountRepository
     private val appPrefs = AppPreferences(application)
+    val networkMonitor = NetworkMonitor(application)
+    val emailQueue = OfflineEmailQueue(application)
+    val reviewManager = ReviewAndTelemetryManager(application)
 
     val topics: List<TopicBundle>
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
+    val cachedStudyTip = MutableStateFlow<CachedStudyTip?>(emailQueue.getCachedStudyTip())
+
+    private val _reviewPromptEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+    val reviewPromptEvents: SharedFlow<Boolean> = _reviewPromptEvents.asSharedFlow()
 
     // Offline Account & Session State
     val isAuthInitialized = MutableStateFlow(false)
@@ -160,6 +173,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
     val unreadNotificationCount: StateFlow<Int>
     val activeMistakeCount: StateFlow<Int>
     val questionsAnsweredToday: StateFlow<Int>
+    val masteredTopicsCount: StateFlow<Int>
     val analyticsSnapshot: StateFlow<AnalyticsSnapshot>
 
     init {
@@ -211,7 +225,29 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
             computeAnalyticsSnapshot(attempts, filter, streak)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AnalyticsSnapshot())
 
+        masteredTopicsCount = allAttempts.map { attempts ->
+            if (attempts.isEmpty()) 0
+            else {
+                val byWeek = attempts.groupBy { it.weekName.lowercase(Locale.ROOT) }
+                topics.count { topic ->
+                    val wAtts = byWeek[topic.topicName.lowercase(Locale.ROOT)].orEmpty()
+                    if (wAtts.size < 3) false
+                    else (wAtts.count { it.isCorrect }.toFloat() / wAtts.size) >= 0.70f
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
         PassiveRecallScheduler.createNotificationChannel(application)
+        networkMonitor.start()
+
+        // Observe live connectivity transitions for silent email sync, Clarity, AdMob & tips
+        viewModelScope.launch {
+            isOnline.collect { online ->
+                if (online) {
+                    handleOnlineStateAvailable()
+                }
+            }
+        }
 
         // Restore active offline account session if present
         viewModelScope.launch {
@@ -221,6 +257,70 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
             }
             isAuthInitialized.value = true
         }
+    }
+
+    fun onAppForegrounded() {
+        val online = networkMonitor.refreshNow()
+        if (online) {
+            viewModelScope.launch { handleOnlineStateAvailable() }
+        }
+    }
+
+    private suspend fun handleOnlineStateAvailable() {
+        val ctx = getApplication<Application>()
+        ReviewAndTelemetryManager.initClarityIfOnline(ctx, true)
+        ReviewAndTelemetryManager.initAdMobIfOnline(ctx, true)
+        emailQueue.syncIfNeeded(true)
+        cachedStudyTip.value = emailQueue.fetchOptionalStudyTipIfOnline(true)
+    }
+
+    fun dismissCachedStudyTip() {
+        emailQueue.dismissCachedStudyTip()
+        cachedStudyTip.value = null
+    }
+
+    fun grantHintTokens(amount: Int) {
+        if (amount <= 0) return
+        updatePreferences { it.copy(hintTokens = (it.hintTokens + amount).coerceAtMost(99)) }
+    }
+
+    fun useHintOnQuestion(questionIndex: Int): Boolean {
+        val quiz = activeQuiz.value ?: return false
+        if (quiz.completed) return false
+        if (quiz.eliminatedOptionsByQuestion.containsKey(questionIndex)) return false
+        if (studyPrefs.value.hintTokens <= 0) return false
+        val question = quiz.questions.getOrNull(questionIndex) ?: return false
+
+        val wrongIndices = question.options.indices
+            .filter { it != question.correctIndex }
+            .shuffled()
+            .take(2)
+            .toSet()
+        if (wrongIndices.isEmpty()) return false
+
+        updatePreferences { it.copy(hintTokens = (it.hintTokens - 1).coerceAtLeast(0)) }
+
+        val updatedAnswers = quiz.answers.toMutableList()
+        if (questionIndex in updatedAnswers.indices && updatedAnswers[questionIndex] in wrongIndices) {
+            updatedAnswers[questionIndex] = -1
+        }
+        activeQuiz.value = quiz.copy(
+            answers = updatedAnswers,
+            eliminatedOptionsByQuestion = quiz.eliminatedOptionsByQuestion + (questionIndex to wrongIndices)
+        )
+        return true
+    }
+
+    fun recordCompletedStudyAction(isPositiveMilestone: Boolean) {
+        reviewManager.incrementCompletedActions()
+        if (isPositiveMilestone) {
+            _reviewPromptEvents.tryEmit(true)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        networkMonitor.stop()
     }
 
     private suspend fun onAccountActivated(account: UserAccount) {
@@ -254,12 +354,21 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         identifier: String,
         password: String,
         campus: String,
-        acceptedTerms: Boolean
+        acceptedTerms: Boolean,
+        skipEmailSync: Boolean = false
     ) {
         authError.value = null
         viewModelScope.launch {
             accountRepository.createAccount(fullName, identifier, password, campus, acceptedTerms)
-                .onSuccess { created -> onAccountActivated(created) }
+                .onSuccess { created ->
+                    if (OfflineEmailQueue.isValidEmail(created.identifier)) {
+                        emailQueue.enqueueEmail(created.identifier, skipSync = skipEmailSync)
+                        if (!skipEmailSync && isOnline.value) {
+                            launch { emailQueue.syncIfNeeded(true) }
+                        }
+                    }
+                    onAccountActivated(created)
+                }
                 .onFailure { err -> authError.value = err.message ?: "Could not create account." }
         }
     }
@@ -317,6 +426,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         val account = currentAccount.value ?: return
         viewModelScope.launch {
             accountRepository.deleteAccount(account.id)
+            emailQueue.clearLocalQueue()
             signOutOffline()
         }
     }
@@ -623,6 +733,8 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 repository.saveAttempt(accountId, question, selected, latencyMs)
             }
             refreshStreakState()
+            val pct = if (exam.questions.isNotEmpty()) (computedCorrect * 100) / exam.questions.size else 0
+            recordCompletedStudyAction(isPositiveMilestone = pct >= 70)
         }
     }
 
@@ -701,6 +813,8 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 repository.saveAttempt(accountId, question, selected, latencyMs)
             }
             refreshStreakState()
+            val pct = if (quiz.questions.isNotEmpty()) (computedCorrect * 100) / quiz.questions.size else 0
+            recordCompletedStudyAction(isPositiveMilestone = pct >= 70)
         }
     }
 
@@ -765,6 +879,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
                 reviewAgainCount = nextReview,
                 completed = true
             )
+            recordCompletedStudyAction(isPositiveMilestone = true)
         }
     }
 
@@ -809,7 +924,7 @@ class QuizViewModel(application: Application) : AndroidViewModel(application) {
         val correctText = chosen.options.getOrElse(chosen.correctIndex) { "" }
         val ruleText = chosen.verbatimCorrection.ifBlank { "Binding Rule: $correctText" }
         val shortTag = chosen.weekName.replace("WEEK ", "W", ignoreCase = true).uppercase()
-        val title = "Law School Prius • $shortTag"
+        val title = "Law School Primus • $shortTag"
 
         viewModelScope.launch {
             repository.saveNotification(

@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,7 +32,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.QuizViewModel
 import com.example.data.ScreenState
+import com.example.services.ReviewAndTelemetryManager
 import com.example.ui.theme.*
+import com.microsoft.clarity.modifiers.clarityMask
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,8 +49,10 @@ fun ProfileHubScreen(model: QuizViewModel) {
     val isLightTheme by model.isLightTheme.collectAsStateWithLifecycle()
     val profileMessage by model.profileMessage.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var showResetDataDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     val memberSince = remember(account?.createdAt) {
@@ -331,6 +336,17 @@ fun ProfileHubScreen(model: QuizViewModel) {
             ) {
                 Column {
                     ProfileActionRow(
+                        icon = Icons.Default.StarRate,
+                        tint = WarmAmber,
+                        title = "Rate on Google Play",
+                        subtitle = "Share your review of Law School Primus",
+                        testTag = "profile_rate_play_btn",
+                        onClick = {
+                            ReviewAndTelemetryManager.openPlayStoreListing(context)
+                        }
+                    )
+                    HorizontalDivider(color = BentoBorder.copy(alpha = 0.5f))
+                    ProfileActionRow(
                         icon = Icons.Default.Description,
                         tint = BentoAccent,
                         title = "Terms & Conditions",
@@ -343,7 +359,7 @@ fun ProfileHubScreen(model: QuizViewModel) {
                         icon = Icons.Default.PrivacyTip,
                         tint = CorrectGreen,
                         title = "Privacy Policy",
-                        subtitle = "100% offline zero-collection privacy guarantee",
+                        subtitle = "Offline storage, optional sync, Clarity & AdMob disclosures",
                         testTag = "profile_privacy_btn",
                         onClick = { model.navigateTo(ScreenState.PRIVACY) }
                     )
@@ -351,9 +367,9 @@ fun ProfileHubScreen(model: QuizViewModel) {
             }
         }
 
-        // Session Controls (Switch Account / Sign Out / Delete)
+        // Session Controls (Switch Account / Sign Out / Reset / Delete)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { model.signOutOffline() },
                     modifier = Modifier
@@ -371,6 +387,25 @@ fun ProfileHubScreen(model: QuizViewModel) {
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Switch Account / Sign Out", color = BentoText)
+                }
+
+                OutlinedButton(
+                    onClick = { showResetDataDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp)
+                        .testTag("profile_reset_data_btn"),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = null,
+                        tint = WarmAmber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Reset / Clear Local Study Data", color = WarmAmber)
                 }
 
                 TextButton(
@@ -443,7 +478,7 @@ fun ProfileHubScreen(model: QuizViewModel) {
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().clarityMask()
                     )
                     OutlinedTextField(
                         value = newPw,
@@ -452,7 +487,7 @@ fun ProfileHubScreen(model: QuizViewModel) {
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().clarityMask()
                     )
                 }
             },
@@ -464,6 +499,28 @@ fun ProfileHubScreen(model: QuizViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = { showChangePasswordDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showResetDataDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDataDialog = false },
+            title = { Text("Reset Local Study Data?") },
+            text = {
+                Text("This clears all quiz attempts, mistake notebook entries, and your study streak for this profile while keeping your local account active.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetDataDialog = false
+                        model.resetDatabase()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = WarmAmber)
+                ) { Text("Reset Data", color = PureWhite) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDataDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -557,19 +614,19 @@ fun TermsAndConditionsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     LegalDocumentScreen(
         title = "Terms & Conditions",
-        effectiveDate = "Effective Offline Edition • Law School Prius",
+        effectiveDate = "Effective Offline Edition • Law School Primus",
         testTag = "terms_screen",
         sections = listOf(
             "1. Educational Purpose Only" to
-                "Law School Prius is an independent Nigerian Bar Examination study companion covering Civil Litigation, Corporate Law Practice, Property Law Practice, Professional Ethics & Skills, and Criminal Litigation. Content is provided strictly for academic revision and does not constitute formal legal advice or create a lawyer-client relationship.",
+                "Law School Primus is an independent Nigerian Bar Examination study companion covering Civil Litigation, Corporate Law Practice, Property Law Practice, Professional Ethics & Skills, and Criminal Litigation. Content is provided strictly for academic revision and does not constitute formal legal advice or create a lawyer-client relationship.",
             "2. 100% Offline & Local Account Ownership" to
-                "User profiles created in Law School Prius are stored exclusively in encrypted-password local SQLite storage on your Android device. You are responsible for remembering your local password and maintaining physical security of your device. Because no cloud servers exist, lost local passwords cannot be recovered remotely.",
+                "User profiles created in Law School Primus are stored exclusively in encrypted-password local SQLite storage on your Android device. You are responsible for remembering your local password and maintaining physical security of your device. Because no cloud servers exist, lost local passwords cannot be recovered remotely.",
             "3. Zero-Cost Offline Multiplayer & Fair Use" to
                 "The Multiplayer Arena operates entirely without paid servers using Local Wi-Fi / Hotspot LAN rooms, Pass-and-Play handoff, and offline Challenge Codes. Users agree to compete honestly and refrain from modifying or tampering with challenge codes.",
             "4. External Legal Portals Disclaimer" to
-                "The Laws section provides curated outbound HTTPS links to third-party public legislation portals (including PLAC, NIPC, UNODC, Refworld, and Nigerian statutory repositories). Law School Prius does not own, host, or guarantee the uninterrupted availability or subsequent legislative amendments on external websites. Always verify current statutory amendments against official Federal Republic of Nigeria Gazettes.",
+                "The Laws section provides curated outbound HTTPS links to third-party public legislation portals (including PLAC, NIPC, UNODC, Refworld, and Nigerian statutory repositories). Law School Primus does not own, host, or guarantee the uninterrupted availability or subsequent legislative amendments on external websites. Always verify current statutory amendments against official Federal Republic of Nigeria Gazettes.",
             "5. Intellectual Property & Personal License" to
-                "You are granted a personal, non-commercial, revocable license to use Law School Prius for individual and study-group examination preparation. Unauthorized redistribution or commercial resale of compiled question banks is prohibited."
+                "You are granted a personal, non-commercial, revocable license to use Law School Primus for individual and study-group examination preparation. Unauthorized redistribution or commercial resale of compiled question banks is prohibited."
         ),
         onBack = onBack
     )
@@ -580,19 +637,21 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     LegalDocumentScreen(
         title = "Privacy Policy",
-        effectiveDate = "Zero-Collection Offline Guarantee • Law School Prius",
+        effectiveDate = "Offline-First Transparency & NDPA Notice • Law School Primus",
         testTag = "privacy_screen",
         sections = listOf(
-            "1. Zero Cloud Data Collection" to
-                "Law School Prius is engineered to operate 100% offline. We do not collect, transmit, sell, rent, or store your personal information, quiz performance, or study analytics on any external server or third-party cloud service.",
-            "2. Local Profile & Password Protection" to
-                "When you create an offline profile (name, username/email, campus, and password), your password is never stored in plain text. It is transformed locally using PBKDF2-HMAC-SHA256 with a unique random cryptographic salt per user. All quiz attempts, streaks, bookmarks, and mistake logs are isolated per profile inside your device's private app storage.",
-            "3. Device Permissions & Why They Exist" to
-                "Notifications (POST_NOTIFICATIONS): Used solely to schedule optional passive recall reminders locally via Android AlarmManager. Local Network / Wi-Fi State: Used strictly when you voluntarily host or join a local Wi-Fi Arena duel with peers on the same router or hotspot. No external telemetry is transmitted.",
-            "4. External Website Links" to
-                "Tapping 'Open Portal' in the Laws tab launches your device's web browser to visit an external legislation website over HTTPS. Once you leave Law School Prius, that third-party portal's own privacy practices apply.",
-            "5. Full User Control & Deletion" to
-                "You retain 100% control over your study records. At any time, you may edit your profile, reset your study history, switch profiles, or permanently delete your offline account from Profile → Delete This Offline Profile, which immediately erases your records from device storage."
+            "1. Offline-First Study & Local Profile Security" to
+                "All core revision features in Law School Primus—including quizzes, Bar Exam simulations, Rule Flashcards, Mistake Notebook, Performance Analytics, and local user accounts—work 100% offline. Your local password is never stored in plain text; it is protected using PBKDF2-HMAC-SHA256 with a unique cryptographic salt per profile, and study records are isolated per profile inside your device's private storage.",
+            "2. Zero-Server Multiplayer Arena (Local Wi-Fi & Offline Codes)" to
+                "Multiplayer Arena runs without paid game servers. Local Wi-Fi / Hotspot LAN duels communicate strictly peer-to-peer between devices on the same local router or personal hotspot. Pass-and-Play runs on one device, and Async Challenge Codes are plain text codes you choose to copy or share yourself.",
+            "3. Optional Online Services (Active Only When Connected)" to
+                "When your device connects to the internet, three optional services may activate without affecting offline operation:\n• Optional Email Sync: During Sign Up, if you enter a valid email address and do not tap 'Skip' (and online sync is configured in the build), your normalized email, app version, and a random anonymous device UUID sync once over HTTPS to our study updates sheet (Google Apps Script).\n• Microsoft Clarity Behavioral Analytics: When online, Microsoft Clarity collects UI interactions and session replay diagnostics to improve usability. All password fields (Sign Up, Sign In, and Change Password) are explicitly masked so raw passwords are never captured.\n• Google AdMob & Google Play In-App Review: When online, non-intrusive banners (Study & Laws tabs) and optional Rewarded Ads (+2 offline Hint Tokens) are served via Google AdMob, and native Google Play In-App Review may trigger after positive study milestones. All ad surfaces collapse cleanly offline.",
+            "4. Google Play Data Safety & NDPA Disclosure" to
+                "In line with the Nigeria Data Protection Act (NDPA) and Google Play Data Safety standards, optional online features may process: Email address (only if entered and not skipped during Sign Up), App interactions & session replay diagnostics with password fields masked (Microsoft Clarity when online), and Device or other IDs (random UUID for deduplicated sync and Google AdMob advertising identifiers when online). You can avoid all online processing by staying offline or tapping 'Skip' on Sign Up. We never sell your study history or personal credentials.",
+            "5. Device Permissions & External Legal Portals" to
+                "Notifications (POST_NOTIFICATIONS) schedule optional local passive recall reminders via Android AlarmManager. Network/Wi-Fi state permissions detect connectivity and support local LAN duels. Tapping 'Open Portal' in the Laws tab or 'Rate on Google Play' opens external HTTPS links in your browser or Play Store, governed by those sites' respective policies.",
+            "6. Full User Control, Reset & Account Deletion" to
+                "You can opt out of email sync on Sign Up by tapping 'Skip'. Inside Profile & Account, you may edit your profile, clear local study history via 'Reset / Clear Local Study Data', or permanently erase your local profile and queued sync data via 'Delete This Offline Profile' at any time."
         ),
         onBack = onBack
     )

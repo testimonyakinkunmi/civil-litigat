@@ -72,6 +72,9 @@ class MultiplayerViewModel(application: Application) : AndroidViewModel(applicat
     val activeRound = MutableStateFlow<ActiveMultiplayerRound?>(null)
     val asyncError = MutableStateFlow<String?>(null)
 
+    private val _matchCompletedEvents = MutableSharedFlow<Boolean>(extraBufferCapacity = 4)
+    val matchCompletedEvents: SharedFlow<Boolean> = _matchCompletedEvents.asSharedFlow()
+
     // Room setup options
     val selectedCourse = MutableStateFlow("all")
     val selectedQuestionCount = MutableStateFlow(10)
@@ -373,6 +376,8 @@ class MultiplayerViewModel(application: Application) : AndroidViewModel(applicat
                             isDraw = draw
                         )
                     )
+                    val accPct = if (round.questions.isNotEmpty()) (round.correctCount * 100) / round.questions.size else 0
+                    _matchCompletedEvents.tryEmit(won || accPct >= 70)
                 }
             }
 
@@ -442,6 +447,8 @@ class MultiplayerViewModel(application: Application) : AndroidViewModel(applicat
                                 isDraw = draw
                             )
                         )
+                        val accPct = if (round.questions.isNotEmpty()) (round.correctCount * 100) / round.questions.size else 0
+                        _matchCompletedEvents.tryEmit(won || accPct >= 70)
                     }
                 }
             }
@@ -482,6 +489,8 @@ class MultiplayerViewModel(application: Application) : AndroidViewModel(applicat
                             isDraw = draw
                         )
                     )
+                    val accPct = if (round.questions.isNotEmpty()) (round.player1Score * 100) / round.questions.size else 0
+                    _matchCompletedEvents.tryEmit(p1Won || accPct >= 70)
                 }
             }
 

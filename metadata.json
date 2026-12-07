@@ -1,5 +1,5 @@
 {
-  "name": "Law School Prius",
+  "name": "Law School Primus",
   "description": "Offline Nigerian Bar Exam preparation, essential statutes directory, performance analytics, and zero-cost multiplayer arena for law students.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

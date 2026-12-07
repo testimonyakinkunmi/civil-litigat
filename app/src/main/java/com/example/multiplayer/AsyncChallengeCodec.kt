@@ -101,9 +101,9 @@ object AsyncChallengeCodec {
         val courseLabel = courseDisplayName(payload.courseCode)
         val accuracy = if (payload.questionCount > 0) (payload.challengerScore * 100) / payload.questionCount else 0
         return buildString {
-            appendLine("Law School Prius Bar Challenge!")
+            appendLine("Law School Primus Bar Challenge!")
             appendLine("${payload.challengerName} scored ${payload.challengerScore}/${payload.questionCount} ($accuracy%) in ${payload.challengerSeconds}s on $courseLabel.")
-            appendLine("Think you know the law better? Open Law School Prius -> Arena -> Async Challenge and paste this code (100% offline, zero data needed):")
+            appendLine("Think you know the law better? Open Law School Primus -> Arena -> Async Challenge and paste this code (100% offline, zero data needed):")
             appendLine()
             append(code)
         }

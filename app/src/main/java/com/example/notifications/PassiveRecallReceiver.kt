@@ -58,7 +58,7 @@ class PassiveRecallReceiver : BroadcastReceiver() {
                 }
 
                 val shortTag = chosen.weekName.replace("WEEK ", "W", ignoreCase = true).uppercase()
-                val title = "Law School Prius • $shortTag"
+                val title = "Law School Primus • $shortTag"
 
                 repo.saveNotification(
                     PassiveNotification(

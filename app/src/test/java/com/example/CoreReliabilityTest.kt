@@ -106,4 +106,99 @@ class CoreReliabilityTest {
         assertFalse(LawsCatalog.isSafeHttpsUrl("file:///etc/passwd"))
         assertFalse(LawsCatalog.isSafeHttpsUrl(""))
     }
+
+    @Test
+    fun offlineEmailQueue_validatesNormalizesAndEnforcesRetryCap() {
+        assertEquals("ada@nls.edu.ng", com.example.services.OfflineEmailQueue.normalizeEmail("  Ada@NLS.edu.ng  "))
+        assertTrue(com.example.services.OfflineEmailQueue.isValidEmail("student.one+bar@nls.edu.ng"))
+        assertFalse(com.example.services.OfflineEmailQueue.isValidEmail("plain_username"))
+        assertFalse(com.example.services.OfflineEmailQueue.isValidEmail("bad@domain"))
+
+        val now = 1_000_000L
+        val base = com.example.services.QueuedEmailRecord(
+            email = "ada@nls.edu.ng",
+            timestamp = now,
+            appVersion = "1.0.0",
+            deviceId = "uuid-1",
+            synced = false,
+            skipSync = false,
+            retryCount = 0,
+            nextRetryAt = 0L
+        )
+        assertTrue(com.example.services.OfflineEmailQueue.shouldAttemptSync(base, now))
+        assertFalse(com.example.services.OfflineEmailQueue.shouldAttemptSync(base.copy(synced = true), now))
+        assertFalse(com.example.services.OfflineEmailQueue.shouldAttemptSync(base.copy(skipSync = true), now))
+        assertFalse(com.example.services.OfflineEmailQueue.shouldAttemptSync(base.copy(retryCount = 5), now))
+        assertFalse(com.example.services.OfflineEmailQueue.shouldAttemptSync(base.copy(nextRetryAt = now + 60_000L), now))
+
+        // Strict JSON handshake validation (rejects HTML redirect pages and non-ok JSON)
+        assertTrue(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(200, """{"status":"ok","saved":true}"""))
+        assertTrue(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(201, """ { "status" : "OK" } """))
+        assertFalse(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(200, "<!DOCTYPE html><html><body>Sign in</body></html>"))
+        assertFalse(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(200, """{"status":"error","message":"denied"}"""))
+        assertFalse(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(200, ""))
+        assertFalse(com.example.services.OfflineEmailQueue.isSuccessfulAppsScriptResponse(500, """{"status":"ok"}"""))
+    }
+
+    @Test
+    fun reviewEligibility_enforcesOnlinePositiveMomentumThresholdsAndCooldown() {
+        val now = 10_000_000_000L
+        val sixtyOneDaysAgo = now - (61L * 24L * 60L * 60L * 1000L)
+        val thirtyDaysAgo = now - (30L * 24L * 60L * 60L * 1000L)
+
+        // Eligible when online, positive milestone, >=4 launches, >=5 actions, no recent prompt
+        assertTrue(
+            com.example.services.ReviewAndTelemetryManager.isEligibleForReview(
+                launchCount = 4,
+                completedActionsCount = 5,
+                lastReviewPromptAt = 0L,
+                nowMs = now,
+                isOnline = true,
+                isPositiveMilestone = true
+            )
+        )
+        // Blocked offline (never burn cooldown offline)
+        assertFalse(
+            com.example.services.ReviewAndTelemetryManager.isEligibleForReview(
+                launchCount = 6,
+                completedActionsCount = 10,
+                lastReviewPromptAt = 0L,
+                nowMs = now,
+                isOnline = false,
+                isPositiveMilestone = true
+            )
+        )
+        // Blocked on failing score / non-positive milestone
+        assertFalse(
+            com.example.services.ReviewAndTelemetryManager.isEligibleForReview(
+                launchCount = 6,
+                completedActionsCount = 10,
+                lastReviewPromptAt = 0L,
+                nowMs = now,
+                isOnline = true,
+                isPositiveMilestone = false
+            )
+        )
+        // Blocked inside 60-day cooldown, allowed after 61 days
+        assertFalse(
+            com.example.services.ReviewAndTelemetryManager.isEligibleForReview(
+                launchCount = 10,
+                completedActionsCount = 20,
+                lastReviewPromptAt = thirtyDaysAgo,
+                nowMs = now,
+                isOnline = true,
+                isPositiveMilestone = true
+            )
+        )
+        assertTrue(
+            com.example.services.ReviewAndTelemetryManager.isEligibleForReview(
+                launchCount = 10,
+                completedActionsCount = 20,
+                lastReviewPromptAt = sixtyOneDaysAgo,
+                nowMs = now,
+                isOnline = true,
+                isPositiveMilestone = true
+            )
+        )
+    }
 }

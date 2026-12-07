@@ -38,6 +38,8 @@ fun HomeScreen(model: QuizViewModel) {
     val prefs by model.studyPrefs.collectAsStateWithLifecycle()
     val answeredToday by model.questionsAnsweredToday.collectAsStateWithLifecycle()
     val activeMistakes by model.activeMistakeCount.collectAsStateWithLifecycle()
+    val masteredTopics by model.masteredTopicsCount.collectAsStateWithLifecycle()
+    val cachedTip by model.cachedStudyTip.collectAsStateWithLifecycle()
 
     val firstName = remember(currentAccount?.fullName) {
         currentAccount?.fullName
@@ -175,9 +177,11 @@ fun HomeScreen(model: QuizViewModel) {
                                 )
                             }
                             Text(
-                                text = "Target: $targetDateLabel",
+                                text = "Target: $targetDateLabel • $masteredTopics/${model.topics.size} topics mastered",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = BentoSubtext
+                                color = BentoSubtext,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -269,6 +273,40 @@ fun HomeScreen(model: QuizViewModel) {
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
+                        }
+                    }
+
+                    // Optional offline-cached Bar Study Tip (only shown if Apps Script returned one)
+                    cachedTip?.let { tip ->
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = BentoBg,
+                            border = BorderStroke(1.dp, BentoBorder.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.TipsAndUpdates,
+                                    contentDescription = "Study tip",
+                                    tint = WarmAmber,
+                                    modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tip.title, style = MaterialTheme.typography.labelSmall, color = WarmAmber)
+                                    Text(tip.body, style = MaterialTheme.typography.bodySmall, color = BentoText)
+                                }
+                                IconButton(
+                                    onClick = { model.dismissCachedStudyTip() },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Dismiss tip", tint = BentoSubtext, modifier = Modifier.size(14.dp))
+                                }
+                            }
                         }
                     }
                 }

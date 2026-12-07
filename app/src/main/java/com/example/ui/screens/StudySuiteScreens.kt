@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.*
+import com.example.ui.components.OfflineSafeBannerAd
+import com.example.ui.components.RewardedHintTokenCard
 import com.example.ui.theme.*
 
 @Composable
@@ -37,18 +39,22 @@ fun StudyHubScreen(model: QuizViewModel) {
     val allAttempts by model.allAttempts.collectAsStateWithLifecycle()
     val activeMistakes by model.activeMistakeCount.collectAsStateWithLifecycle()
     val bookmarks by model.allBookmarks.collectAsStateWithLifecycle()
+    val isOnline by model.isOnline.collectAsStateWithLifecycle()
+    val studyPrefs by model.studyPrefs.collectAsStateWithLifecycle()
 
     val courseTopics = remember(model.topics, currentCourse) {
         model.topics.filter { it.category.equals(currentCourse, ignoreCase = true) }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item {
             CourseSelectorStrip(
                 selectedCourse = currentCourse,
@@ -159,6 +165,16 @@ fun StudyHubScreen(model: QuizViewModel) {
             }
         }
 
+        // Optional Online-Only Rewarded Ad Card (+2 Offline Hint Tokens)
+        item {
+            RewardedHintTokenCard(
+                isOnline = isOnline,
+                currentTokens = studyPrefs.hintTokens,
+                contextTag = "study",
+                onRewardEarned = { earned -> model.grantHintTokens(earned) }
+            )
+        }
+
         item {
             Text(
                 text = "${QuizViewModel.courseDisplayName(currentCourse).uppercase()} • ${courseTopics.size} MODULES",
@@ -246,6 +262,8 @@ fun StudyHubScreen(model: QuizViewModel) {
                 }
             }
         }
+        }
+        OfflineSafeBannerAd(isOnline = isOnline)
     }
 }
 

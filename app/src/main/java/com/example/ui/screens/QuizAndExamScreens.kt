@@ -16,10 +16,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +47,7 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
 
     val isTimerEnabled by model.isTimerEnabled.collectAsStateWithLifecycle()
     val showTimeExceededAlert by model.showTimeExceededAlert.collectAsStateWithLifecycle()
+    val studyPrefs by model.studyPrefs.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.completed, isTimerEnabled) {
         while (!state.completed && isTimerEnabled) {
@@ -199,6 +202,7 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
 
             itemsIndexed(state.questions) { qIdx, question ->
                 val selectedAnswer = state.answers.getOrElse(qIdx) { -1 }
+                val eliminatedSet = state.eliminatedOptionsByQuestion[qIdx].orEmpty()
                 var isBookmarked by remember(question.scenario) { mutableStateOf(false) }
                 LaunchedEffect(question.scenario) {
                     isBookmarked = model.isBookmarked(question.scenario)
@@ -223,6 +227,37 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (!state.completed && eliminatedSet.isEmpty() && studyPrefs.hintTokens > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(100),
+                                    color = SoftAmber,
+                                    border = BorderStroke(1.dp, WarmAmber.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100))
+                                        .clickable { model.useHintOnQuestion(qIdx) }
+                                        .testTag("use_hint_q_$qIdx")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lightbulb,
+                                            contentDescription = "Use 50/50 hint",
+                                            tint = WarmAmber,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "50/50 (${studyPrefs.hintTokens})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            color = WarmAmber
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
                             IconButton(
                                 onClick = { model.toggleBookmark(question) { isBookmarked = it } },
                                 modifier = Modifier.size(36.dp)
@@ -242,6 +277,7 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             question.options.forEachIndexed { oIdx, optionText ->
+                                val isEliminated = !state.completed && oIdx in eliminatedSet
                                 val isPicked = selectedAnswer == oIdx
                                 val isRight = oIdx == question.correctIndex
                                 val bg = when {
@@ -263,8 +299,9 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
                                     border = BorderStroke(if (isPicked || (state.completed && isRight)) 1.5.dp else 1.dp, borderCol),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .alpha(if (isEliminated) 0.35f else 1f)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .clickable(enabled = !state.completed) {
+                                        .clickable(enabled = !state.completed && !isEliminated) {
                                             model.selectQuizOption(qIdx, oIdx)
                                         }
                                 ) {
@@ -291,7 +328,8 @@ fun ActiveQuizScreen(model: QuizViewModel, state: ActiveQuizState?) {
                                         Text(
                                             text = optionText,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = BentoText,
+                                            textDecoration = if (isEliminated) TextDecoration.LineThrough else TextDecoration.None,
+                                            color = if (isEliminated) BentoSubtext else BentoText,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }

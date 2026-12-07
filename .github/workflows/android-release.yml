@@ -1,25 +1,21 @@
-name: Build Android APK
+name: Build & Release Law School Primus
 
-# Triggers: on every push to main, every PR to main, and manual runs
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
-  workflow_dispatch:  # lets you click "Run workflow" in the Actions tab
+  workflow_dispatch:
 
 jobs:
   build:
-    name: Build Debug APK
+    name: Test & Build Debug APK
     runs-on: ubuntu-latest
 
     env:
-      # Pin Gradle version — must satisfy AGP 9.1.1's minimum (9.3.1+).
-      # Using 9.3.1 explicitly to match AGP's minimum requirement.
       GRADLE_VERSION: '9.3.1'
-      # Java toolchain version — AGP 9.x requires JDK 21+.
       JAVA_VERSION: '21'
-      # Android compile/target API level
       ANDROID_API: '36'
 
     steps:
@@ -36,66 +32,24 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Accept Android SDK licenses
-        # Explicit license acceptance — sometimes the action's auto-accept misses some.
         run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Install Android SDK packages
-        # API 36 platform is required (compileSdk = 36). For build-tools, 36.0.0
-        # is bleeding-edge and sometimes unavailable — fall back to 35.0.0,
-        # which is fully compatible with compileSdk 36.
         run: |
           set -e
-          echo "==> Installing platforms;android-${{ env.ANDROID_API }}"
           yes | sdkmanager "platforms;android-${{ env.ANDROID_API }}"
-          echo "==> Installing build-tools (try 36.0.0, fallback to 35.0.0)"
-          yes | sdkmanager "build-tools;36.0.0" || \
-            yes | sdkmanager "build-tools;35.0.0"
-          echo "==> Installed packages:"
-          sdkmanager --list_installed 2>/dev/null || true
+          yes | sdkmanager "build-tools;36.0.0" || yes | sdkmanager "build-tools;35.0.0"
 
-      - name: Create local.properties and patch gradle.properties
-        # Automatically fixes the AGP 9.x Built-in Kotlin conflict with KSP
+      - name: Configure Gradle properties
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          
-          if [ ! -f gradle.properties ]; then
-            touch gradle.properties
-          fi
-          
-          # Force-injecting compatibility bypass rules for AGP 9.x
+          touch gradle.properties
           echo -e "\nandroid.disallowKotlinSourceSets=false" >> gradle.properties
           echo "org.gradle.parallel=true" >> gradle.properties
           echo "org.gradle.caching=true" >> gradle.properties
           echo "org.gradle.configuration-cache=false" >> gradle.properties
-          
-          echo "==> Patched gradle.properties content:"
-          cat gradle.properties
 
-      - name: Create dummy release keystore
-        # The build.gradle.kts release signingConfig reads KEYSTORE_PATH etc.
-        # at evaluation time — if the file doesn't exist, even debug builds fail.
-        # Create a throwaway keystore so the config block evaluates successfully.
-        # Alias MUST be "upload" (matches build.gradle.kts keyAlias = "upload").
-        run: |
-          if [ ! -f my-upload-key.jks ]; then
-            keytool -genkey -v \
-              -keystore my-upload-key.jks \
-              -storepass android -keypass android \
-              -alias upload \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=CI Dummy, OU=Build, O=LawSchoolPrius, L=London, ST=London, C=UK"
-            echo "Created dummy release keystore (alias=upload, password=android)"
-          fi
-
-      - name: Create dummy debug keystore
-        # The build.gradle.kts has a debugConfig signing block that hard-codes:
-        #   storeFile = "${rootDir}/debug.keystore"
-        #   storePassword = "android"
-        #   keyAlias = "androiddebugkey"
-        #   keyPassword = "android"
-        # If debug.keystore doesn't exist, even `assembleDebug` fails at
-        # evaluation time. Generate the standard Android debug keystore with
-        # the EXACT alias/password build.gradle.kts expects.
+      - name: Create debug keystore and evaluation placeholder release keystore
         run: |
           if [ ! -f debug.keystore ]; then
             keytool -genkey -v \
@@ -104,94 +58,167 @@ jobs:
               -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug, O=Android, C=US"
-            echo "Created dummy debug keystore (alias=androiddebugkey, password=android)"
           fi
-
-      - name: Export signing env vars
-        # build.gradle.kts reads these at evaluation time for the release
-        # signingConfig. Set them so the file() calls don't NPE.
-        run: |
-          echo "KEYSTORE_PATH=$(pwd)/my-upload-key.jks" >> $GITHUB_ENV
-          echo "STORE_PASSWORD=android" >> $GITHUB_ENV
-          echo "KEY_PASSWORD=android" >> $GITHUB_ENV
+          if [ ! -f my-upload-key.jks ]; then
+            keytool -genkey -v \
+              -keystore my-upload-key.jks \
+              -storepass android -keypass android \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=CI Placeholder, OU=Build, O=LawSchoolPrimus, L=Lagos, ST=Lagos, C=NG"
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
-          # We generate the wrapper JAR on the fly during this run, so there's
-          # no committed checksum to validate against. Disable validation to
-          # avoid "At least one Gradle Wrapper Jar failed validation!" errors.
           validate-wrappers: false
 
       - name: Generate Gradle wrapper
-        # The repo is missing gradlew / gradle-wrapper.jar / gradle-wrapper.properties.
-        # Generate them on the fly with the correct version to satisfy AGP 9.1.1.
-        run: gradle wrapper --gradle-version ${{ env.GRADLE_VERSION }} --distribution-type bin
+        run: gradle wrapper --gradle-version ${{ env.GRADLE_VERSION }} --distribution-type bin && chmod +x ./gradlew
 
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
+      - name: Run unit tests & build Debug APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --stacktrace --no-daemon
 
-      - name: Create .env file from secret
-        # The secrets-gradle-plugin reads GEMINI_API_KEY from .env at build time.
-        # If the GitHub secret GEMINI_API_KEY is set, use it. Otherwise fall back
-        # to .env.example (which contains a placeholder) so the build still succeeds.
-        run: |
-          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
-            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" > .env
-            echo "Using real GEMINI_API_KEY from GitHub secret"
-          else
-            cp .env.example .env
-            echo "GEMINI_API_KEY secret not set — using placeholder from .env.example"
-          fi
-
-      - name: Fix KSP version mismatch in libs.versions.toml
-        # The catalog declares KSP 2.3.5 but Kotlin 2.2.10. KSP versions follow
-        # the pattern <kotlin>-<ksp-release>, so 2.3.5 doesn't exist for Kotlin 2.2.10.
-        # Patch the catalog to use KSP 2.2.10-2.0.2 (the latest KSP release for Kotlin 2.2.10).
-        # This is idempotent — only patches if the wrong version is present.
-        run: |
-          if [ -f gradle/libs.versions.toml ]; then
-            echo "==> Before:"
-            grep -E "^(kotlin|googleDevtoolsKsp) =" gradle/libs.versions.toml
-            # Replace any KSP version that doesn't start with the Kotlin version
-            sed -i -E 's/^googleDevtoolsKsp = ".*"/googleDevtoolsKsp = "2.2.10-2.0.2"/' gradle/libs.versions.toml
-            echo "==> After:"
-            grep -E "^(kotlin|googleDevtoolsKsp) =" gradle/libs.versions.toml
-          else
-            echo "WARNING: gradle/libs.versions.toml not found"
-          fi
-
-      - name: Build debug APK
-        # --continue makes Gradle run all tasks even if some fail, so we see
-        # ALL errors in one pass instead of one-at-a-time round trips.
-        # --stacktrace gives us the full call stack for any failure.
-        run: ./gradlew :app:assembleDebug --continue --stacktrace --no-daemon
-
-      - name: Upload APK artifact
+      - name: Upload Debug APK artifact
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: law-school-prius-debug-apk
+          name: law-school-primus-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
           if-no-files-found: warn
 
-      - name: Upload build reports on failure
-        # If the build fails, upload Gradle's reports so we can debug remotely.
-        if: failure()
+  release:
+    name: Build Signed Play Store AAB & APK
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    env:
+      GRADLE_VERSION: '9.3.1'
+      JAVA_VERSION: '21'
+      ANDROID_API: '36'
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v5
+
+      - name: Verify signing secrets are configured
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PW: ${{ secrets.KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_PW: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE" != "true" ] || [ "$HAS_STORE_PW" != "true" ] || [ "$HAS_KEY_PW" != "true" ]; then
+            echo "::error::Missing required signing secrets (ANDROID_KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD)."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+      - name: Install Android SDK packages
+        run: |
+          set -e
+          yes | sdkmanager "platforms;android-${{ env.ANDROID_API }}"
+          yes | sdkmanager "build-tools;36.0.0" || yes | sdkmanager "build-tools;35.0.0"
+
+      - name: Configure Gradle properties
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          touch gradle.properties
+          echo -e "\nandroid.disallowKotlinSourceSets=false" >> gradle.properties
+          echo "org.gradle.parallel=true" >> gradle.properties
+          echo "org.gradle.caching=true" >> gradle.properties
+          echo "org.gradle.configuration-cache=false" >> gradle.properties
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+
+      - name: Create debug keystore for Gradle configuration
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v \
+              -keystore debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug, O=Android, C=US"
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          validate-wrappers: false
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version ${{ env.GRADLE_VERSION }} --distribution-type bin && chmod +x ./gradlew
+
+      - name: Build Signed Release AAB & APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/app/release-keystore.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
+          CLARITY_PROJECT_ID: ${{ secrets.CLARITY_PROJECT_ID }}
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
+        run: |
+          set -e
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          ./gradlew :app:bundleRelease :app:assembleRelease \
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME" \
+            --stacktrace --no-daemon
+
+      - name: Verify merged AdMob manifest & bundled assets
+        run: |
+          set -e
+          MERGED_MANIFEST="app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
+          grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$MERGED_MANIFEST"
+          ! grep -q '\${ADMOB_APP_ID}' "$MERGED_MANIFEST"
+          unzip -l app/build/outputs/apk/release/app-release.apk | grep -q 'assets/jsondata.json'
+
+      - name: Clean up decoded release keystore
+        if: always()
+        run: rm -f app/release-keystore.jks
+
+      - name: Upload Play Store AAB artifact
+        if: success()
         uses: actions/upload-artifact@v5
         with:
-          name: build-reports
-          path: |
-            app/build/reports/
-            build/reports/
-            .gradle/
-          retention-days: 7
-          if-no-files-found: warn
+          name: Law-School-Primus-PlayStore-AAB
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 90
 
-      - name: Print APK location on success
+      - name: Upload Signed APK artifact
         if: success()
-        run: |
-          echo "✅ APK built successfully"
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+        uses: actions/upload-artifact@v5
+        with:
+          name: Law-School-Primus-Signed-APK
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 90
