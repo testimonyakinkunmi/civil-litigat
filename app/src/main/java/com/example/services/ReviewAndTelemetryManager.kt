@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.config.AppConfig
-import com.example.data.LawsCatalog
 import com.google.android.gms.ads.MobileAds
 import com.google.android.play.core.review.ReviewManagerFactory
 import com.microsoft.clarity.Clarity
@@ -138,7 +137,7 @@ class ReviewAndTelemetryManager(context: Context) {
 
         fun openPlayStoreListing(context: Context): Result<Unit> {
             val url = AppConfig.PLAY_STORE_URL
-            if (!LawsCatalog.isSafeHttpsUrl(url)) {
+            if (!AppConfig.isSafeHttpsUrl(url)) {
                 return Result.failure(IllegalArgumentException("Invalid store URL."))
             }
             return try {

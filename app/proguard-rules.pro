@@ -6,7 +6,6 @@
 # Offline JSON question bank & statutory data models
 -keep class com.example.data.VerbatimQuiz { *; }
 -keep class com.example.data.TopicBundle { *; }
--keep class com.example.data.EssentialLawItem { *; }
 -keep class com.example.multiplayer.AsyncChallengePayload { *; }
 -keep class com.example.multiplayer.LanMatchConfig { *; }
 -keep class com.example.multiplayer.LanPlayerStatus { *; }

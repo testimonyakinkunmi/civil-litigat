@@ -350,7 +350,7 @@ fun ProfileHubScreen(model: QuizViewModel) {
                         icon = Icons.Default.Description,
                         tint = BentoAccent,
                         title = "Terms & Conditions",
-                        subtitle = "Educational disclaimer, offline usage & portal links",
+                        subtitle = "Educational disclaimer & offline usage",
                         testTag = "profile_terms_btn",
                         onClick = { model.navigateTo(ScreenState.TERMS) }
                     )
@@ -623,9 +623,7 @@ fun TermsAndConditionsScreen(onBack: () -> Unit) {
                 "User profiles created in Law School Primus are stored exclusively in encrypted-password local SQLite storage on your Android device. You are responsible for remembering your local password and maintaining physical security of your device. Because no cloud servers exist, lost local passwords cannot be recovered remotely.",
             "3. Zero-Cost Offline Multiplayer & Fair Use" to
                 "The Multiplayer Arena operates entirely without paid servers using Local Wi-Fi / Hotspot LAN rooms, Pass-and-Play handoff, and offline Challenge Codes. Users agree to compete honestly and refrain from modifying or tampering with challenge codes.",
-            "4. External Legal Portals Disclaimer" to
-                "The Laws section provides curated outbound HTTPS links to third-party public legislation portals (including PLAC, NIPC, UNODC, Refworld, and Nigerian statutory repositories). Law School Primus does not own, host, or guarantee the uninterrupted availability or subsequent legislative amendments on external websites. Always verify current statutory amendments against official Federal Republic of Nigeria Gazettes.",
-            "5. Intellectual Property & Personal License" to
+            "4. Intellectual Property & Personal License" to
                 "You are granted a personal, non-commercial, revocable license to use Law School Primus for individual and study-group examination preparation. Unauthorized redistribution or commercial resale of compiled question banks is prohibited."
         ),
         onBack = onBack
@@ -645,11 +643,11 @@ fun PrivacyPolicyScreen(onBack: () -> Unit) {
             "2. Zero-Server Multiplayer Arena (Local Wi-Fi & Offline Codes)" to
                 "Multiplayer Arena runs without paid game servers. Local Wi-Fi / Hotspot LAN duels communicate strictly peer-to-peer between devices on the same local router or personal hotspot. Pass-and-Play runs on one device, and Async Challenge Codes are plain text codes you choose to copy or share yourself.",
             "3. Optional Online Services (Active Only When Connected)" to
-                "When your device connects to the internet, three optional services may activate without affecting offline operation:\n• Optional Email Sync: During Sign Up, if you enter a valid email address and do not tap 'Skip' (and online sync is configured in the build), your normalized email, app version, and a random anonymous device UUID sync once over HTTPS to our study updates sheet (Google Apps Script).\n• Microsoft Clarity Behavioral Analytics: When online, Microsoft Clarity collects UI interactions and session replay diagnostics to improve usability. All password fields (Sign Up, Sign In, and Change Password) are explicitly masked so raw passwords are never captured.\n• Google AdMob & Google Play In-App Review: When online, non-intrusive banners (Study & Laws tabs) and optional Rewarded Ads (+2 offline Hint Tokens) are served via Google AdMob, and native Google Play In-App Review may trigger after positive study milestones. All ad surfaces collapse cleanly offline.",
+                "When your device connects to the internet, three optional services may activate without affecting offline operation:\n• Optional Email Sync: During Sign Up, if you enter a valid email address and do not tap 'Skip' (and online sync is configured in the build), your normalized email, app version, and a random anonymous device UUID sync once over HTTPS to our study updates sheet (Google Apps Script).\n• Microsoft Clarity Behavioral Analytics: When online, Microsoft Clarity collects UI interactions and session replay diagnostics to improve usability. All password fields (Sign Up, Sign In, and Change Password) are explicitly masked so raw passwords are never captured.\n• Google AdMob & Google Play In-App Review: When online, non-intrusive banners (Study tab) and optional Rewarded Ads (+2 offline Hint Tokens) are served via Google AdMob, and native Google Play In-App Review may trigger after positive study milestones. All ad surfaces collapse cleanly offline.",
             "4. Google Play Data Safety & NDPA Disclosure" to
                 "In line with the Nigeria Data Protection Act (NDPA) and Google Play Data Safety standards, optional online features may process: Email address (only if entered and not skipped during Sign Up), App interactions & session replay diagnostics with password fields masked (Microsoft Clarity when online), and Device or other IDs (random UUID for deduplicated sync and Google AdMob advertising identifiers when online). You can avoid all online processing by staying offline or tapping 'Skip' on Sign Up. We never sell your study history or personal credentials.",
-            "5. Device Permissions & External Legal Portals" to
-                "Notifications (POST_NOTIFICATIONS) schedule optional local passive recall reminders via Android AlarmManager. Network/Wi-Fi state permissions detect connectivity and support local LAN duels. Tapping 'Open Portal' in the Laws tab or 'Rate on Google Play' opens external HTTPS links in your browser or Play Store, governed by those sites' respective policies.",
+            "5. Device Permissions & Play Store Link" to
+                "Notifications (POST_NOTIFICATIONS) schedule optional local passive recall reminders via Android AlarmManager. Network/Wi-Fi state permissions detect connectivity and support local LAN duels. Tapping 'Rate on Google Play' opens the Play Store listing in your browser or Play Store app, governed by Google's policies.",
             "6. Full User Control, Reset & Account Deletion" to
                 "You can opt out of email sync on Sign Up by tapping 'Skip'. Inside Profile & Account, you may edit your profile, clear local study history via 'Reset / Clear Local Study Data', or permanently erase your local profile and queued sync data via 'Delete This Offline Profile' at any time."
         ),

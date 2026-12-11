@@ -25,4 +25,15 @@ object AppConfig {
 
     val PLAY_STORE_URL: String
         get() = "https://play.google.com/store/apps/details?id=$ANDROID_PACKAGE_NAME"
+
+    fun isSafeHttpsUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        val parsed = try {
+            java.net.URI(trimmed)
+        } catch (_: Exception) {
+            return false
+        }
+        return parsed.scheme.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
+    }
 }

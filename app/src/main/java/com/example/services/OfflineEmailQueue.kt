@@ -2,7 +2,6 @@ package com.example.services
 
 import android.content.Context
 import com.example.config.AppConfig
-import com.example.data.LawsCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -63,7 +62,7 @@ class OfflineEmailQueue(context: Context) {
 
     fun enqueueEmail(rawEmail: String, skipSync: Boolean): Boolean {
         val targetUrl = AppConfig.APPS_SCRIPT_URL.trim()
-        if (targetUrl.isBlank() || !LawsCatalog.isSafeHttpsUrl(targetUrl)) return false
+        if (targetUrl.isBlank() || !AppConfig.isSafeHttpsUrl(targetUrl)) return false
 
         val normalized = normalizeEmail(rawEmail)
         if (!isValidEmail(normalized)) return false
@@ -127,7 +126,7 @@ class OfflineEmailQueue(context: Context) {
     suspend fun syncIfNeeded(isOnline: Boolean): Boolean {
         if (!isOnline) return false
         val targetUrl = AppConfig.APPS_SCRIPT_URL.trim()
-        if (targetUrl.isBlank() || !LawsCatalog.isSafeHttpsUrl(targetUrl)) return false
+        if (targetUrl.isBlank() || !AppConfig.isSafeHttpsUrl(targetUrl)) return false
 
         return syncMutex.withLock {
             val record = getQueuedRecord() ?: return@withLock false
@@ -173,7 +172,7 @@ class OfflineEmailQueue(context: Context) {
     suspend fun fetchOptionalStudyTipIfOnline(isOnline: Boolean): CachedStudyTip? {
         if (!isOnline) return getCachedStudyTip()
         val targetUrl = AppConfig.APPS_SCRIPT_URL.trim()
-        if (targetUrl.isBlank() || !LawsCatalog.isSafeHttpsUrl(targetUrl)) return getCachedStudyTip()
+        if (targetUrl.isBlank() || !AppConfig.isSafeHttpsUrl(targetUrl)) return getCachedStudyTip()
 
         val now = System.currentTimeMillis()
         val lastFetched = prefs.getLong(KEY_TIP_LAST_FETCH, 0L)

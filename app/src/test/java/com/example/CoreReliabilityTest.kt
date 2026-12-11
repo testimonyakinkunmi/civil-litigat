@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.data.LawsCatalog
+import com.example.config.AppConfig
 import com.example.data.PasswordHasher
 import com.example.data.QuestionShuffler
 import com.example.data.TopicBundle
@@ -94,17 +94,13 @@ class CoreReliabilityTest {
     }
 
     @Test
-    fun lawsCatalog_hasTenEssentialLawsWithValidHttpsPortals() {
-        assertEquals(10, LawsCatalog.essentialLaws.size)
-        LawsCatalog.essentialLaws.forEach { law ->
-            assertTrue("Expected valid HTTPS URL for ${law.id}: ${law.portalUrl}", LawsCatalog.isSafeHttpsUrl(law.portalUrl))
-            assertTrue(law.title.isNotBlank())
-            assertTrue(law.citation.isNotBlank())
-        }
-        assertFalse(LawsCatalog.isSafeHttpsUrl("http://insecure.example.com"))
-        assertFalse(LawsCatalog.isSafeHttpsUrl("javascript:alert(1)"))
-        assertFalse(LawsCatalog.isSafeHttpsUrl("file:///etc/passwd"))
-        assertFalse(LawsCatalog.isSafeHttpsUrl(""))
+    fun appConfig_validatesHttpsUrlsSafely() {
+        assertTrue(AppConfig.isSafeHttpsUrl(AppConfig.PLAY_STORE_URL))
+        assertTrue(AppConfig.isSafeHttpsUrl("https://script.google.com/macros/s/demo/exec"))
+        assertFalse(AppConfig.isSafeHttpsUrl("http://insecure.example.com"))
+        assertFalse(AppConfig.isSafeHttpsUrl("javascript:alert(1)"))
+        assertFalse(AppConfig.isSafeHttpsUrl("file:///etc/passwd"))
+        assertFalse(AppConfig.isSafeHttpsUrl(""))
     }
 
     @Test

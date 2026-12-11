@@ -18,7 +18,6 @@ import kotlin.math.exp
 enum class ScreenState {
     HOME,
     STUDY,
-    LAWS,
     ARENA,
     EXAM,
     PROFILE,

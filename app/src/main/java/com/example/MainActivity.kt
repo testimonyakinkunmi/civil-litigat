@@ -146,7 +146,6 @@ fun MainAppShell(
     val unreadNotifs by quizModel.unreadNotificationCount.collectAsStateWithLifecycle()
     val showNotifCenter by quizModel.showNotificationCenter.collectAsStateWithLifecycle()
     val showSettings by quizModel.showSettingsSheet.collectAsStateWithLifecycle()
-    val isOnline by quizModel.isOnline.collectAsStateWithLifecycle()
 
     // Full-bleed standalone legal screens
     if (screenState == ScreenState.TERMS) {
@@ -161,7 +160,6 @@ fun MainAppShell(
     val primaryTabs = setOf(
         ScreenState.HOME,
         ScreenState.STUDY,
-        ScreenState.LAWS,
         ScreenState.ARENA,
         ScreenState.EXAM
     )
@@ -171,7 +169,6 @@ fun MainAppShell(
     val topTitle = when (screenState) {
         ScreenState.HOME -> "Home"
         ScreenState.STUDY -> "Study"
-        ScreenState.LAWS -> "Laws"
         ScreenState.ARENA -> "Arena"
         ScreenState.EXAM -> "Bar Exam"
         ScreenState.QUIZ -> "Practice"
@@ -228,18 +225,6 @@ fun MainAppShell(
                         modifier = Modifier.testTag("nav_study")
                     )
                     NavigationBarItem(
-                        selected = screenState == ScreenState.LAWS,
-                        onClick = { quizModel.navigateTo(ScreenState.LAWS) },
-                        icon = {
-                            Icon(
-                                if (screenState == ScreenState.LAWS) Icons.Filled.AccountBalance else Icons.Outlined.AccountBalance,
-                                contentDescription = "Laws"
-                            )
-                        },
-                        label = { Text("Laws", fontSize = 11.sp) },
-                        modifier = Modifier.testTag("nav_laws")
-                    )
-                    NavigationBarItem(
                         selected = screenState == ScreenState.ARENA,
                         onClick = { quizModel.navigateTo(ScreenState.ARENA) },
                         icon = {
@@ -283,7 +268,6 @@ fun MainAppShell(
                 when (screenState) {
                     ScreenState.HOME -> HomeScreen(model = quizModel)
                     ScreenState.STUDY -> StudyHubScreen(model = quizModel)
-                    ScreenState.LAWS -> LawsScreen(isOnline = isOnline)
                     ScreenState.ARENA -> MultiplayerArenaScreen(quizModel = quizModel, mpModel = mpModel)
                     ScreenState.EXAM -> ExamScreen(model = quizModel)
                     ScreenState.PROFILE -> ProfileHubScreen(model = quizModel)
